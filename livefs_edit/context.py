@@ -108,6 +108,9 @@ class EditContext:
         if done_msg is not None:
             self.log(done_msg)
 
+    def download_dir(self):
+        return self.ddir if self.ddir is not None else self.p('.tmp')
+
     def tmpdir(self):
         d = tempfile.mkdtemp(dir=self.p('.tmp'))
         os.chmod(d, 0o755)

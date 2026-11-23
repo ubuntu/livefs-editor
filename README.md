@@ -308,3 +308,11 @@ target system.
 Mount all squashfses in `new/iso/casper` at `old/{squash_name}` (this
 is mostly to make poking at ISOs in a subsequent interactive `--shell`
 action easier).
+
+### download-dir
+
+**argument**: `<directory>` (optional)
+
+Specify a custom directory to be used as a cache for any extra downloaded deb packages.
+This directory won't need to be automatically deleted and can be reused across several
+executions.
