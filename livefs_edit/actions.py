@@ -517,6 +517,22 @@ def cache_for_dir(ctxt, dir):
     return Cache()
 
 
+def replace_text_in_file(f, p, r):
+    from pathlib import Path
+    path = Path(f)
+    if not path.is_file():
+        return False
+
+    text = path.read_text(encoding="utf-8")
+    if p not in text:
+        return False
+
+    replaced_text = text.replace(p, r, 1)
+    path.write_text(replaced_text, encoding="utf-8")
+
+    return True
+
+
 @contextlib.contextmanager
 def cdrom_mounted(ctxt, base):
     # Starting with Ubuntu 26.04, the base squashfs carries an active
@@ -527,10 +543,16 @@ def cdrom_mounted(ctxt, base):
     cdrom = pathlib.Path(base) / 'cdrom'
     cdrom.mkdir(parents=True, exist_ok=True)
     ctxt.add_mount(None, ctxt.p('new/iso'), str(cdrom), options='bind,ro')
+
+    # Assume that CDROM is trusted, otherwise apt will be broken
+    replace_text_in_file(f"{base}/etc/apt/sources.list.d/cdrom.sources", "file:///cdrom", f"file://{base}/cdrom\nTrusted: yes")
     try:
         yield
     finally:
+        # Restore cdrom repo metadata
+        replace_text_in_file(f"{base}/etc/apt/sources.list.d/cdrom.sources", f"file://{base}/cdrom\nTrusted: yes", "file:///cdrom")
         ctxt.umount(str(cdrom))
+        cdrom.rmdir()
 
 
 def download_missing_pool_debs(ctxt, cache):
