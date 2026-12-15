@@ -739,27 +739,25 @@ echo 'LazyUnmount=yes' >> /run/systemd/system/usr-lib-modules.mount.d/lazy.conf
     debs = download_missing_pool_debs(ctxt, cache)
     add_debs_to_pool(ctxt, debs=debs)
 
-    # Set up new layer to get packages from pool (the changes to the
-    # apt config and status will just be deleted from the layer later)
-    ctxt.add_mount(
-        None, ctxt.p('new/iso'), new_kernel_layer.p('mnt'), options='bind')
+    # Use only the rebuilt ISO pool for installation, not the source
+    # snippets inherited from the base layer.
     os_release = new_kernel_layer.p('etc/os-release')
     codename = ctxt.run(
         ['bash', '-c', f'source {os_release}; echo $VERSION_CODENAME'],
         stdout=subprocess.PIPE, encoding='utf-8').stdout.strip()
     new_kernel_layer.write(
         'etc/apt/sources.list',
-        f'deb [check-date=no] file:///mnt {codename} main restricted\n',
+        f'deb [check-date=no] file:///cdrom {codename} main restricted\n',
         )
-    ctxt.run(['chroot', new_kernel_layer.p(), 'apt-get', 'update'])
 
-    # Install the new kernel.
+    apt = ['chroot', new_kernel_layer.p(), 'apt-get',
+           '-o', 'Dir::Etc::sourceparts=-']
     env = os.environ.copy()
     env['DEBIAN_FRONTEND'] = 'noninteractive'
     env['LANG'] = 'C.UTF-8'
-    ctxt.run(
-        ['chroot', new_kernel_layer.p(), 'apt-get', 'install', '-y', meta_pkg],
-        env=env)
+    with cdrom_mounted(ctxt, new_kernel_layer.p()):
+        ctxt.run([*apt, 'update'])
+        ctxt.run([*apt, 'install', '-y', meta_pkg], env=env)
 
     # Fish the kernel and initrd out and put them in the right place
     # on the ISO.
