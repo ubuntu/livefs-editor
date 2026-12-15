@@ -534,7 +534,7 @@ def cdrom_mounted(ctxt, base):
 
 
 def download_missing_pool_debs(ctxt, cache):
-    tdir = ctxt.tmpdir()
+    tdir = ctxt.download_dir()
     pool_debs = set()
     for dirpath, dirnames, filenames in os.walk(ctxt.p('new/iso/pool')):
         for fname in filenames:
@@ -547,6 +547,10 @@ def download_missing_pool_debs(ctxt, cache):
             debs.append(p.candidate.fetch_binary(tdir))
     return debs
 
+
+@register_action()
+def download_dir(ctxt, d: str):
+    ctxt.ddir = d
 
 @register_action()
 def add_packages_to_pool(ctxt, packages: List[str]):
