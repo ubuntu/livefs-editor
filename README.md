@@ -297,11 +297,15 @@ Execute `<cmd>` in a namespace that contains the context object as
 
 ### replace-kernel
 
-**argument**: `<flavor>`
+**arguments**: `<flavor> [preserve_layers]`
 
 Modify the ISO so the kernel installed via the metapackage
 `linux-<flavor>` will be used to boot the ISO and be installed in the
 target system.
+
+With `preserve_layers: true`, append a kernel layer above the existing
+layer stack instead of replacing the layer that contains kernel modules.
+This option is only supported when the initrd selects the layer stack.
 
 ### mount-all-squashfses
 
