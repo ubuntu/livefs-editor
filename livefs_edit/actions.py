@@ -662,11 +662,19 @@ def add_apt_repository(ctxt, repo):
 
 
 @register_action()
-def replace_kernel(ctxt, flavor):
+def replace_kernel(ctxt, flavor, preserve_layers: bool = False):
     meta_pkg = 'linux-' + flavor
-    layerfs_path = get_layerfs_path(ctxt)[0]
+    layerfs_path, layerfs_loc = get_layerfs_path(ctxt)
+    if preserve_layers and layerfs_loc != LayerfsLoc.INITRD:
+        raise ValueError('preserve_layers requires initrd-selected layers')
+
     squash_names = get_squash_names(ctxt)
-    base = ctxt.edit_squashfs(get_squash_names(ctxt)[0])
+    if preserve_layers:
+        squash_name = squash_names[-1] + '.' + flavor.replace('.', '-')
+        if os.path.lexists(ctxt.p(f'new/iso/casper/{squash_name}.squashfs')):
+            raise FileExistsError(f'Layer {squash_name} already exists')
+
+    base = ctxt.edit_squashfs(squash_names[0])
 
     # Update apt lists in the base layer.
     cache = cache_for_dir(ctxt, base)
@@ -676,7 +684,7 @@ def replace_kernel(ctxt, flavor):
             '** updating apt lists done **'):
         cache.update(AcquireProgress())
 
-    if layerfs_path:
+    if layerfs_path and not preserve_layers:
         # Find layers below the one that adds the kernel.
         below_kernel = [base]
         for squash_name in squash_names:
@@ -785,7 +793,8 @@ echo 'LazyUnmount=yes' >> /run/systemd/system/usr-lib-modules.mount.d/lazy.conf
             # Remove the changes to the apt config and status.
             ctxt.run(['rm', '-rf', f'{new_kernel_layer.upperdir}/var/lib/apt'])
             ctxt.run(['rm', '-rf', f'{new_kernel_layer.upperdir}/etc/apt'])
-            ctxt.run(['rm', new_squash_name])
+            if not preserve_layers:
+                ctxt.run(['rm', new_squash_name])
             # Build the new squashfs!
             ctxt.run(['mksquashfs', new_kernel_layer.upperdir, new_squash_name])
 
