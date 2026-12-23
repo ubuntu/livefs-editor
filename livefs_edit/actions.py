@@ -460,6 +460,21 @@ Expire-Date: 0
     with open(key_path, 'w') as new_key:
         ctxt.run(['gpg', '--home', gpghome, '--export'], stdout=new_key)
 
+    # The base squashfs may carry a source for the ISO pool that embeds
+    # the original signing key, so point it at the new key too.
+    cdrom_sources = f'{new_fs}/etc/apt/sources.list.d/cdrom.sources'
+    if os.path.exists(cdrom_sources):
+        from debian import deb822
+        with open(cdrom_sources) as fp:
+            source = deb822.Deb822(fp)
+        if 'Signed-By' in source:
+            key = ctxt.run_capture(
+                ['gpg', '--home', gpghome, '--armor', '--export']).stdout
+            source['Signed-By'] = ''.join(
+                '\n ' + (line or '.') for line in key.strip().splitlines())
+            with open(cdrom_sources, 'wb') as fp:
+                source.dump(fp)
+
 
 @register_action()
 def add_debs_to_pool(ctxt, debs: List[str] = ()):
