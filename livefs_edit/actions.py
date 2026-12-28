@@ -550,6 +550,7 @@ def download_missing_pool_debs(ctxt, cache):
 
 @register_action()
 def add_packages_to_pool(ctxt, packages: List[str]):
+    from apt import ProblemResolver
     from apt.progress.text import AcquireProgress
     fs = ctxt.mount_squash(get_squash_names(ctxt)[0])
     overlay = ctxt.add_overlay(fs, ctxt.tmpdir())
@@ -559,15 +560,34 @@ def add_packages_to_pool(ctxt, packages: List[str]):
             '** updating apt lists done **'):
         cache.update(AcquireProgress())
     cache.open()
+    selected = []
     for p in packages:
-        with ctxt.logged(f'marking {p} for installation'):
-            if "=" in p:
-                package_name, package_version = p.split("=")
-                package = cache[package_name]
-                package.candidate = package.versions.get(package_version)
-                package.mark_install()
-            else:
-                cache[p].mark_install()
+        if "=" in p:
+            package_name, package_version = p.split("=")
+            package = cache[package_name]
+            package.candidate = package.versions.get(package_version)
+        else:
+            package = cache[p]
+        selected.append(package)
+    # Select every requested package before resolving dependencies. Resolving
+    # them one at a time can silently deselect a package selected earlier.
+    resolver = ProblemResolver(cache)
+    with cache.actiongroup():
+        for package in selected:
+            resolver.clear(package)
+            resolver.protect(package)
+            package.mark_install(auto_fix=False, auto_inst=False)
+        for package in selected:
+            with ctxt.logged(f'marking {package.name} for installation'):
+                package.mark_install(auto_fix=False)
+    resolver.resolve()
+    missing = [
+        package.name for package in selected
+        if package.marked_delete
+        or not (package.is_installed or package.marked_install)
+    ]
+    if missing:
+        raise Exception(f"packages not selected: {', '.join(missing)}")
     debs = download_missing_pool_debs(ctxt, cache)
     add_debs_to_pool(ctxt, debs=debs)
 
